@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tender Matcher</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--tx:#1d2330;--mut:#6b7385;--line:#e2e5ec;--pri:#1f6feb;--ok:#1a7f45;--warn:#b7791f;--bad:#c0392b}
+@media (prefers-color-scheme:dark){:root{--bg:#14171d;--card:#1c2029;--tx:#e8ebf2;--mut:#98a0b3;--line:#2c3240;--pri:#4c8dff;--ok:#3fb26f;--warn:#e0a63b;--bad:#ef6b5b}}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--tx)}
+header{padding:14px 24px;background:var(--card);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:16px}
+header h1{font-size:18px;margin:0}header small{color:var(--mut)}
+main{max-width:1250px;margin:18px auto;padding:0 18px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+.card h2{font-size:15px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.n{background:var(--pri);color:#fff;border-radius:50%;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-size:12px}
+button,.btn{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--tx);padding:7px 13px;border-radius:7px;cursor:pointer}
+button.pri{background:var(--pri);border-color:var(--pri);color:#fff}button:disabled{opacity:.5;cursor:not-allowed}
+input[type=number],select,textarea{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 7px}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:26px;text-align:center;color:var(--mut);cursor:pointer}
+.drop.over{border-color:var(--pri);background:rgba(31,111,235,.06)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.chip{font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--mut)}
+.chip.ready{color:var(--ok);border-color:var(--ok)}.chip.scanned,.chip.unreadable,.chip.unsupported{color:var(--bad);border-color:var(--bad)}
+table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
+th{font-size:12px;color:var(--mut);position:sticky;top:0;background:var(--card)}
+.lib{max-height:260px;overflow:auto;margin-top:10px}
+.cand{border:1px solid var(--line);border-radius:8px;padding:9px 12px;cursor:pointer;min-width:230px;flex:1}
+.cand.sel{border-color:var(--pri);box-shadow:0 0 0 2px rgba(31,111,235,.25)}
+.bar{height:5px;background:var(--line);border-radius:3px;margin-top:6px}.bar i{display:block;height:100%;background:var(--pri);border-radius:3px}
+.b{font-size:11px;padding:2px 8px;border-radius:99px;color:#fff;white-space:nowrap}
+.b.high{background:var(--ok)}.b.medium{background:var(--warn)}.b.low{background:#d97706}.b.none{background:var(--bad)}.b.heading{background:var(--mut)}
+td textarea{width:100%;min-height:54px;resize:vertical}
+.ev{background:var(--bg);border-radius:6px;padding:8px;margin-top:6px;font-size:12px;white-space:pre-wrap}
+.mut{color:var(--mut)}a.l{color:var(--pri);cursor:pointer;font-size:12px}
+.warn{background:rgba(224,166,59,.15);border:1px solid var(--warn);padding:8px 12px;border-radius:8px;margin:8px 0}
+.hide{display:none}
+.tbl{max-height:640px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+</style>
+</head>
+<body>
+<header><h1>Tender Matcher</h1><small>Upload a tender Excel → match to your manuals → review → export</small></header>
+<main>
+
+<section class="card" id="libCard">
+  <h2>Manuals library <span class="chip" id="libCount"></span> <span class="chip" id="refCount"></span></h2>
+  <div class="row">
+    <label class="btn">Add manuals (ZIP / PDF / DOCX)<input type="file" id="manIn" multiple hidden></label>
+    <label class="btn">Add reference (filled tender .xlsx)<input type="file" id="refIn" multiple hidden></label>
+    <button id="libToggle">Show list</button>
+    <span class="mut" id="libStatus"></span>
+  </div>
+  <div class="warn hide" id="libWarn"></div>
+  <div class="lib hide" id="libList"></div>
+</section>
+
+<section class="card">
+  <h2><span class="n">1</span> Upload the tender Excel</h2>
+  <div class="drop" id="drop">Drop the tender .xlsx here or click to choose<input type="file" id="tenIn" accept=".xlsx,.xls" hidden></div>
+</section>
+
+<section class="card hide" id="setup">
+  <h2><span class="n">2</span> Check the detected columns <span class="mut" id="tName"></span></h2>
+  <div id="sheets"></div>
+  <div class="row" style="margin-top:10px"><button class="pri" id="goBtn">Analyze &amp; match</button><span class="mut" id="goMsg"></span></div>
+</section>
+
+<section class="card hide" id="results">
+  <h2><span class="n">3</span> Review the match</h2>
+  <div id="cands" class="row"></div>
+  <div id="amb" class="warn hide">The product match is not clear-cut — please confirm the right manual above.</div>
+  <div class="row" style="margin:12px 0">
+    <span id="stats" class="mut"></span>
+    <span style="flex:1"></span>
+    <select id="filter"><option value="all">All rows</option><option value="review">Needs review</option><option value="none">Not found</option></select>
+    <input id="search" placeholder="Search rows..." style="min-width:180px">
+  </div>
+  <div class="tbl"><table><thead><tr><th style="width:34px"><input type="checkbox" id="allChk" checked></th><th style="width:70px">Sheet / row</th><th style="width:30%">Requirement</th><th>Proposed answer (editable)</th><th style="width:230px">Match / source</th></tr></thead><tbody id="tb"></tbody></table></div>
+  <div class="row" style="margin-top:14px">
+    <label><input type="checkbox" id="oSrc" checked> add “Source” column</label>
+    <label><input type="checkbox" id="oHi" checked> highlight rows needing review</label>
+    <label><input type="checkbox" id="oOver"> overwrite cells that already have text</label>
+    <span style="flex:1"></span>
+    <button class="pri" id="expBtn">Export Excel</button>
+  </div>
+</section>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const colL=i=>{let s='',n=i+1;while(n){let m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s};
+let TID=null,SH={},RES=null,CHOSEN=null,poll=null;
+
+/* ---------- library ---------- */
+async function loadLib(){
+  const d=await (await fetch('/api/library')).json();
+  const ready=d.docs.filter(x=>x.status==='ready').length;
+  $('libCount').textContent=`${ready}/${d.docs.length} manuals readable`;
+  $('refCount').textContent=`${d.reference} reference rows`;
+  $('libStatus').textContent=d.busy?('Indexing… '+d.progress):'';
+  const bad=d.docs.filter(x=>x.status!=='ready');
+  const w=$('libWarn');
+  if(bad.length&&!d.busy){w.classList.remove('hide');
+    w.innerHTML=`${bad.length} file(s) could not be read (scanned/protected/unsupported) — they are ignored in matching. `+(d.ocr?'':'Install Tesseract + pytesseract to read scanned PDFs (OCR). ');}
+  else w.classList.add('hide');
+  $('libList').innerHTML='<table><tr><th>Manual</th><th>Pages</th><th>Status</th><th></th></tr>'+d.docs.map(x=>
+    `<tr><td>${esc(x.display)}<div class="mut" style="font-size:11px">${esc(x.title)}</div></td><td>${x.pages}</td><td><span class="chip ${x.status}">${x.status}</span></td><td><a class="l" onclick="delDoc('${x.id}')">remove</a></td></tr>`).join('')+'</table>';
+  if(d.busy&&!poll)poll=setInterval(loadLib,1500);
+  if(!d.busy&&poll){clearInterval(poll);poll=null}
+}
+async function delDoc(id){if(confirm('Remove this manual?')){await fetch('/api/library/'+id,{method:'DELETE'});setTimeout(loadLib,300)}}
+async function upl(files,kind){
+  if(!files.length)return;const fd=new FormData();fd.append('kind',kind);[...files].forEach(f=>fd.append('files',f));
+  $('libStatus').textContent='Uploading… (large ZIPs take a while)';
+  const r=await fetch('/api/library/upload',{method:'POST',body:fd});const d=await r.json();
+  if(d.skipped&&d.skipped.length)alert(d.skipped.length+' file(s) skipped (unsupported type, e.g. .cdr).');
+  loadLib();
+}
+$('manIn').onchange=e=>upl(e.target.files,'manual');
+$('refIn').onchange=e=>upl(e.target.files,'reference');
+$('libToggle').onclick=()=>{$('libList').classList.toggle('hide');$('libToggle').textContent=$('libList').classList.contains('hide')?'Show list':'Hide list'};
+
+/* ---------- tender upload ---------- */
+const drop=$('drop');
+drop.onclick=()=>$('tenIn').click();
+drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};
+drop.ondragleave=()=>drop.classList.remove('over');
+drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');sendTender(e.dataTransfer.files[0])};
+$('tenIn').onchange=e=>sendTender(e.target.files[0]);
+async function sendTender(f){
+  if(!f)return;const fd=new FormData();fd.append('file',f);drop.textContent='Reading '+f.name+'…';
+  const r=await fetch('/api/tender/parse',{method:'POST',body:fd});const d=await r.json();
+  drop.textContent=f.name+' — click or drop to replace';
+  if(d.error){alert(d.error);return}
+  TID=d.id;SH={};$('tName').textContent='— '+d.name;$('results').classList.add('hide');
+  d.sheets.forEach(s=>SH[s.name]={...s,enabled:s.nrows>0});
+  renderSheets();$('setup').classList.remove('hide');
+}
+function renderSheets(){
+  $('sheets').innerHTML=Object.values(SH).map(s=>{
+    const opts=(sel,extra)=>(extra||'')+s.headers.map((h,i)=>`<option value="${i}" ${i===sel?'selected':''}>${colL(i)} — ${esc(h.slice(0,40))||'(empty)'}</option>`).join('');
+    return `<div style="margin-bottom:10px;padding:10px;border:1px solid var(--line);border-radius:8px">
+    <label><b><input type="checkbox" ${s.enabled?'checked':''} onchange="SH['${esc(s.name)}'].enabled=this.checked"> ${esc(s.name)}</b></label>
+    <span class="mut">(${s.nrows} requirement rows)</span>
+    <div class="row" style="margin-top:6px">
+      Header row <input type="number" min="1" value="${s.header_row}" style="width:70px" onchange="hdrChange('${esc(s.name)}',this.value)">
+      Requirement column <select onchange="SH['${esc(s.name)}'].req_col=+this.value">${opts(s.req_col)}</select>
+      Answer column <select onchange="SH['${esc(s.name)}'].ans_col=+this.value">${opts(s.ans_col,`<option value="-1" ${s.ans_col<0?'selected':''}>+ New column</option>`)}</select>
+    </div></div>`}).join('');
+}
+async function hdrChange(name,v){
+  const s=SH[name];s.header_row=+v;
+  const d=await (await fetch(`/api/tender/${TID}/headers?sheet=${encodeURIComponent(name)}&row=${v}`)).json();
+  s.headers=d.headers;renderSheets();
+}
+
+/* ---------- analyze ---------- */
+async function analyze(doc){
+  $('goBtn').disabled=true;$('goMsg').textContent='Matching…';
+  const r=await fetch(`/api/tender/${TID}/analyze`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sheets:SH,doc})});
+  const d=await r.json();$('goBtn').disabled=false;$('goMsg').textContent='';
+  if(d.error){alert(d.error);return}
+  RES=d;CHOSEN=d.chosen;d.rows.forEach(x=>{x.include=!x.heading&&!!x.answer});render();
+}
+$('goBtn').onclick=()=>analyze(null);
+
+function render(){
+  $('results').classList.remove('hide');
+  const mx=Math.max(...RES.candidates.map(c=>c.score),.01);
+  $('cands').innerHTML=RES.candidates.slice(0,5).map(c=>`<div class="cand ${c.id===CHOSEN?'sel':''}" onclick="analyze('${c.id}')">
+    <b>${esc(c.display)}</b><div class="mut" style="font-size:12px">${esc(c.title)}</div>
+    <div class="bar"><i style="width:${Math.round(c.score/mx*100)}%"></i></div>
+    <div class="mut" style="font-size:11px;margin-top:3px">match score ${(c.score*100).toFixed(0)}${c.hits.length?' · model name found in tender: '+esc(c.hits.join(', ')):''}</div></div>`).join('')+
+    `<div class="cand ${CHOSEN==='all'?'sel':''}" onclick="analyze('all')"><b>Search all manuals</b><div class="mut" style="font-size:12px">Ignore product choice</div></div>`;
+  $('amb').classList.toggle('hide',RES.clear||CHOSEN==='all');
+  drawRows();
+}
+function drawRows(){
+  const f=$('filter').value,q=$('search').value.toLowerCase();
+  const rows=RES.rows;let c={high:0,medium:0,low:0,none:0};
+  rows.forEach(r=>{if(c[r.level]!==undefined)c[r.level]++});
+  $('stats').textContent=`${c.high} strong · ${c.medium} medium · ${c.low+c.none} need review`;
+  $('tb').innerHTML=rows.map((r,i)=>{
+    if(f==='review'&&!['low','none','medium'].includes(r.level))return'';
+    if(f==='none'&&r.level!=='none'&&r.level!=='low')return'';
+    if(q&&!r.text.toLowerCase().includes(q)&&!(r.answer||'').toLowerCase().includes(q))return'';
+    if(r.heading)return `<tr><td></td><td class="mut">${esc(r.sheet)} ${r.row}</td><td colspan="3"><b>${esc(r.text)}</b></td></tr>`;
+    const ev=(r.evidence||[]).map(e=>`<div class="ev"><b>${esc(e.doc.slice(0,50))} · p.${e.page}</b> (${e.score})\n${esc(e.text)}</div>`).join('');
+    const ref=r.ref?`<div class="ev"><b>Reference match (${r.ref.score})</b> ${esc(r.ref.source)}\n${esc(r.ref.answer)}<br><a class="l" onclick="useRef(${i})">use this answer</a></div>`:'';
+    return `<tr><td><input type="checkbox" ${r.include?'checked':''} onchange="RES.rows[${i}].include=this.checked"></td>
+    <td class="mut">${esc(r.sheet)}<br>row ${r.row}</td><td>${esc(r.text)}${r.existing?`<div class="mut" style="font-size:12px">existing: ${esc(r.existing)}</div>`:''}</td>
+    <td><textarea oninput="RES.rows[${i}].answer=this.value;RES.rows[${i}].include=!!this.value.trim()">${esc(r.answer)}</textarea></td>
+    <td><span class="b ${r.level}">${r.level==='none'?'not found':r.level}</span> <span class="mut">${(r.score*100).toFixed(0)}</span>
+      <div class="mut" style="font-size:12px">${esc(r.source)}</div><a class="l" onclick="this.nextElementSibling.classList.toggle('hide')">evidence</a><div class="hide">${ev}${ref}</div></td></tr>`}).join('');
+}
+function useRef(i){const r=RES.rows[i];r.answer=r.ref.answer;r.source='Reference: '+r.ref.source;r.include=true;drawRows()}
+$('filter').onchange=drawRows;$('search').oninput=drawRows;
+$('allChk').onchange=e=>{RES.rows.forEach(r=>{if(!r.heading)r.include=e.target.checked&&!!r.answer});drawRows()};
+
+/* ---------- export ---------- */
+$('expBtn').onclick=async()=>{
+  const sheets={};
+  Object.values(SH).forEach(s=>{sheets[s.name]={enabled:s.enabled,header_row:s.header_row,ans_col:s.ans_col,rows:[]}});
+  RES.rows.forEach(r=>{if(!r.heading&&sheets[r.sheet])sheets[r.sheet].rows.push({row:r.row,answer:r.answer,include:r.include,level:r.level,source:r.source})});
+  const r=await fetch(`/api/tender/${TID}/export`,{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({sheets,source_col:$('oSrc').checked,highlight:$('oHi').checked,overwrite:$('oOver').checked})});
+  if(!r.ok){alert((await r.json()).error||'Export failed');return}
+  const b=await r.blob();const a=document.createElement('a');a.href=URL.createObjectURL(b);
+  a.download=(r.headers.get('Content-Disposition')||'').match(/filename\*?=(?:UTF-8'')?"?([^";]+)/)?.[1]||'tender_filled.xlsx';a.click();
+};
+loadLib();
+</script>
+</body>
+</html>

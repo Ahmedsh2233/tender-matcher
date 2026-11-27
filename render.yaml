@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: tender-matcher
+    runtime: python
+    plan: starter            # persistent disks need a paid plan
+    buildCommand: pip install -r requirements.txt
+    # ONE worker: the index and open tenders are kept in memory
+    startCommand: gunicorn app:app --workers 1 --threads 4 --timeout 600 --bind 0.0.0.0:$PORT
+    envVars:
+      - key: DATA_DIR
+        value: /var/data
+      - key: OCR
+        value: "0"
+      - key: APP_PASSWORD
+        sync: false          # you type it in the Render dashboard
+    disk:
+      name: tender-data
+      mountPath: /var/data
+      sizeGB: 5

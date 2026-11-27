@@ -1,0 +1,11 @@
+flask
+gunicorn
+openpyxl
+pypdf
+python-docx
+scikit-learn
+numpy
+# optional - OCR for scanned (image-only) PDF manuals. Also install the Tesseract program itself.
+pytesseract
+pypdfium2
+pillow
